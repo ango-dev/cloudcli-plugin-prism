@@ -12,6 +12,8 @@
 
 </div>
 
+> **AI usage:** this fork's changes, which restyle the tab to match [ango-dev/claudecodeui](https://github.com/ango-dev/claudecodeui), were written with the help of Claude Code, an AI coding assistant. The plugin itself is by [jakeefr](https://github.com/jakeefr/cloudcli-plugin-prism).
+
 ---
 
 ## What it does
