@@ -2,21 +2,38 @@
  * PRISM plugin backend.
  *
  * Runs as a CloudCLI plugin subprocess and shells out to the locally
- * installed `prism` CLI (pip install prism-cc). Two endpoints:
+ * installed `prism` CLI (pip install prism-cc). Endpoints:
  *
- *   GET /health            -> { installed, version }
- *   GET /report[?path=..]  -> { reports: PrismReport[] }
+ *   GET /health                                   -> { installed, version }
+ *   GET /sessions?agent=..&path=..                -> { agent, supported, sessions, reason? }
+ *   GET /report[?path=..][&agent=..][&session=..] -> { agent, supported, reports: PrismReport[], reason? }
  *
- * With ?path= the report is scoped to that project (prism maps the real
- * workspace path to its session directory under ~/.claude/projects).
- * Without it, prism analyzes every project it can discover.
+ * `agent` is claude (the default), codex or antigravity. For Claude, with
+ * ?path= the report is scoped to that project (prism maps the real workspace
+ * path to its session directory under ~/.claude/projects); without it, prism
+ * analyzes every project it can discover. Codex rollouts are rewritten into
+ * PRISM's input format in a scratch directory first (see ./codex.ts).
+ * Antigravity has no on-disk transcript and is reported as not supported.
  */
 
 import http from 'node:http';
 import path from 'node:path';
 import os from 'node:os';
+import fs from 'node:fs/promises';
 import spawn from 'cross-spawn';
-import { buildAnalyzeArgs, parseReports, parseVersion } from './lib.js';
+import { buildAnalyzeArgs, explainPrismFailure, parseReports, parseVersion, type PrismReport } from './lib.js';
+import { codexWording } from './codex.js';
+import {
+  AGENT_IDS,
+  ANTIGRAVITY_REASON,
+  claudeProjectCwd,
+  isSafeId,
+  listClaudeSessions,
+  listCodexSessions,
+  stageClaudeSession,
+  stageCodex,
+  type AgentId,
+} from './sources.js';
 
 // ── prism invocation ───────────────────────────────────────────────────
 
@@ -175,7 +192,7 @@ function runPrism(args: string[]): Promise<string> {
 
 // ── Request handlers ───────────────────────────────────────────────────
 
-async function handleHealth(): Promise<{ installed: boolean; version: string | null }> {
+async function handleHealth(): Promise<{ installed: boolean; version: string | null; problem?: string }> {
   try {
     const stdout = await runPrism(['--version']);
     return { installed: true, version: parseVersion(stdout) };
@@ -183,23 +200,116 @@ async function handleHealth(): Promise<{ installed: boolean; version: string | n
     if ((err as PrismError).notInstalled) {
       return { installed: false, version: null };
     }
+    // A known way for prism to be installed but unable to start: answer it
+    // as a state (the host turns an error status into a bare "RPC error").
+    const explained = explainPrismFailure((err as Error).message);
+    if (explained !== (err as Error).message) {
+      return { installed: false, version: null, problem: explained };
+    }
     throw err;
   }
 }
 
-async function handleReport(projectPath: string | null): Promise<{ reports: unknown[] }> {
+function parseAgent(value: string | null): AgentId {
+  return AGENT_IDS.includes(value as AgentId) ? (value as AgentId) : 'claude';
+}
+
+/** A project path that is safe to look up (absolute, no traversal), or null. */
+function safeProjectPath(projectPath: string | null): string | null {
+  if (projectPath === null || !path.isAbsolute(projectPath) || projectPath.includes('..')) return null;
+  return projectPath;
+}
+
+type AgentReply = { agent: AgentId; supported: boolean; reason?: string };
+
+async function handleSessions(agent: AgentId, rawPath: string | null): Promise<AgentReply & { sessions: unknown[] }> {
+  if (agent === 'antigravity') {
+    return { agent, supported: false, reason: ANTIGRAVITY_REASON, sessions: [] };
+  }
+  const projectPath = safeProjectPath(rawPath);
+  if (!projectPath) return { agent, supported: true, sessions: [] };
+  try {
+    const sessions = agent === 'codex' ? await listCodexSessions(projectPath) : await listClaudeSessions(projectPath);
+    return { agent, supported: true, sessions };
+  } catch (err) {
+    console.error(`[prism] could not list ${agent} sessions for ${projectPath}: ${(err as Error).message}`);
+    return { agent, supported: true, sessions: [] };
+  }
+}
+
+/** Runs `fn` with a scratch directory that is always removed afterwards. */
+async function withStage<T>(fn: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cloudcli-prism-'));
+  try {
+    return await fn(dir);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function analyze(projectPath: string | null, agent: AgentId, sessionId: string | null): Promise<PrismReport[]> {
+  if (agent === 'claude' && !sessionId) {
+    // As before agents were added: prism reads ~/.claude/projects itself.
+    const reports = parseReports(await runPrism(buildAnalyzeArgs(projectPath ?? undefined)));
+    // Only the shown name changes: the real path instead of PRISM's rebuild
+    // of it from the directory name.
+    return Promise.all(reports.map(async (r) => ({
+      ...r,
+      display_name: projectPath ?? (await claudeProjectCwd(r.project)) ?? r.display_name,
+    })));
+  }
+
+  if (agent === 'claude') {
+    if (!projectPath || !sessionId) return [];
+    return withStage(async (stage) => {
+      const dir = await stageClaudeSession(projectPath, sessionId, stage);
+      if (!dir) return [];
+      const reports = parseReports(await runPrism(buildAnalyzeArgs(dir)));
+      return reports.map((r) => ({ ...r, display_name: projectPath }));
+    });
+  }
+
+  // Codex
+  return withStage(async (stage) => {
+    const staged = await stageCodex(stage, { projectPath: projectPath ?? undefined, sessionId: sessionId ?? undefined });
+    if (staged.projects.size === 0) return [];
+    const args = staged.projects.size === 1 && projectPath
+      ? buildAnalyzeArgs(path.join(staged.baseDir, [...staged.projects.keys()][0]))
+      : buildAnalyzeArgs(undefined, staged.baseDir);
+    const reports = parseReports(await runPrism(args));
+    return reports.map((r) => ({
+      ...r,
+      display_name: staged.projects.get(r.project) ?? r.display_name,
+      top_issues: (r.top_issues ?? []).map((i) => ({ ...i, description: codexWording(String(i.description ?? '')) })),
+    }));
+  });
+}
+
+async function handleReport(
+  rawPath: string | null,
+  agent: AgentId,
+  rawSession: string | null,
+): Promise<AgentReply & { reports: unknown[] }> {
+  if (agent === 'antigravity') {
+    return { agent, supported: false, reason: ANTIGRAVITY_REASON, reports: [] };
+  }
   // A specific project that can't be analyzed is a no-data state, not an
   // error: a suspicious/relative path (never handed to prism), a project with
   // no recorded sessions yet, or any case where prism produces no report.
   // Return an empty list so the tab renders a clean "no data" view instead of
   // surfacing an error. Only "prism isn't installed" is allowed to propagate
   // (so the install hint shows); everything else degrades to empty.
-  if (projectPath !== null && (!path.isAbsolute(projectPath) || projectPath.includes('..'))) {
-    return { reports: [] };
+  const projectPath = safeProjectPath(rawPath);
+  if (rawPath !== null && projectPath === null) {
+    return { agent, supported: true, reports: [] };
+  }
+  const sessionId = rawSession && isSafeId(rawSession) ? rawSession : null;
+  if (rawSession && !sessionId) {
+    return { agent, supported: true, reports: [] };
   }
   try {
-    const stdout = await runPrism(buildAnalyzeArgs(projectPath ?? undefined));
-    return { reports: parseReports(stdout) };
+    const reports = await analyze(projectPath, agent, sessionId);
+    return { agent, supported: true, reports: reports.map((r) => ({ ...r, agent })) };
   } catch (err) {
     if ((err as PrismError).notInstalled) {
       throw err;
@@ -209,9 +319,9 @@ async function handleReport(projectPath: string | null): Promise<{ reports: unkn
     // to an empty result. To avoid masking genuine faults silently, log them to
     // the plugin server's stderr (never seen by the user), tagged so a real
     // prism crash is distinguishable in the logs from an ordinary "no sessions".
-    const scope = projectPath === null ? 'overview' : `project ${projectPath}`;
+    const scope = `${agent} ${projectPath === null ? 'overview' : `project ${projectPath}`}${sessionId ? ` session ${sessionId}` : ''}`;
     console.error(`[prism] no report for ${scope}: ${(err as Error).message}`);
-    return { reports: [] };
+    return { agent, supported: true, reports: [] };
   }
 }
 
@@ -236,9 +346,15 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && req.url?.startsWith('/sessions')) {
+    const { searchParams } = new URL(req.url, 'http://localhost');
+    respond(handleSessions(parseAgent(searchParams.get('agent')), searchParams.get('path')));
+    return;
+  }
+
   if (req.method === 'GET' && req.url?.startsWith('/report')) {
     const { searchParams } = new URL(req.url, 'http://localhost');
-    respond(handleReport(searchParams.get('path')));
+    respond(handleReport(searchParams.get('path'), parseAgent(searchParams.get('agent')), searchParams.get('session')));
     return;
   }
 

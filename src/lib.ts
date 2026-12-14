@@ -22,6 +22,8 @@ export interface PrismIssue {
 export interface PrismReport {
   project: string;
   display_name: string;
+  /** Set by this plugin: which agent's sessions were scored. */
+  agent?: string;
   session_count: number;
   overall_grade: string;
   overall_score: number;
@@ -32,13 +34,32 @@ export interface PrismReport {
 
 // ── CLI argument construction ──────────────────────────────────────────
 
-/** Build the argv for `prism analyze --json`, optionally scoped to a project. */
-export function buildAnalyzeArgs(projectPath?: string): string[] {
+/**
+ * Build the argv for `prism analyze --json`, optionally scoped to a project
+ * (a real workspace path, or a directory of transcripts) and/or reading
+ * transcripts from a base directory other than `~/.claude/projects`.
+ */
+export function buildAnalyzeArgs(projectPath?: string, baseDir?: string): string[] {
   const args = ['analyze', '--json'];
   if (projectPath) {
     args.push('--project', projectPath);
   }
+  if (baseDir) {
+    args.push('--base-dir', baseDir);
+  }
   return args;
+}
+
+/**
+ * A friendlier message for a prism that cannot start. prism-cc 0.4.1 passes
+ * `click_type` to `typer.Option`, which typer 0.29 removed, so a fresh
+ * `pip install prism-cc` can crash on import.
+ */
+export function explainPrismFailure(message: string): string {
+  if (/click_type/.test(message)) {
+    return 'prism is installed but cannot start: prism-cc 0.4.1 needs a typer release older than 0.29.';
+  }
+  return message;
 }
 
 // ── Output parsing ─────────────────────────────────────────────────────

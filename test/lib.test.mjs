@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildAnalyzeArgs, parseReports, parseVersion } from '../dist/lib.js';
+import { buildAnalyzeArgs, explainPrismFailure, parseReports, parseVersion } from '../dist/lib.js';
 
 // ── buildAnalyzeArgs ───────────────────────────────────────────────────
 
@@ -69,4 +69,16 @@ test('parseReports throws when no JSON is present', () => {
 
 test('parseReports throws on malformed JSON', () => {
   assert.throws(() => parseReports('[broken]'), SyntaxError);
+});
+
+// ── explainPrismFailure ────────────────────────────────────────────────
+
+test('explainPrismFailure recognises the typer 0.29 incompatibility', () => {
+  const trace = "TypeError: Option() got an unexpected keyword argument 'click_type'";
+  assert.match(explainPrismFailure(trace), /typer release older than 0\.29/);
+  assert.equal(explainPrismFailure('prism exited with code 2'), 'prism exited with code 2');
+});
+
+test('buildAnalyzeArgs can read transcripts from another base directory', () => {
+  assert.deepEqual(buildAnalyzeArgs(undefined, '/tmp/stage/projects'), ['analyze', '--json', '--base-dir', '/tmp/stage/projects']);
 });

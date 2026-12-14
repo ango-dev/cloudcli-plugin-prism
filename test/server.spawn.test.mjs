@@ -230,7 +230,7 @@ test('report returns empty (not 400) when project has no sessions (Windows)', { 
   try {
     const res = await get(port, '/report?path=' + encodeURIComponent('D:\\charter-clinic'));
     assert.equal(res.status, 200, `report status (body: ${res.body})`);
-    assert.deepEqual(JSON.parse(res.body), { reports: [] });
+    assert.deepEqual(JSON.parse(res.body), { agent: 'claude', supported: true, reports: [] });
   } finally {
     proc.kill();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -246,7 +246,7 @@ test('report returns empty (not 400) for an unanalyzable/relative path', async (
   try {
     const res = await get(port, '/report?path=' + encodeURIComponent('D:charter-clinic'));
     assert.equal(res.status, 200, `status (body: ${res.body})`);
-    assert.deepEqual(JSON.parse(res.body), { reports: [] });
+    assert.deepEqual(JSON.parse(res.body), { agent: 'claude', supported: true, reports: [] });
   } finally {
     proc.kill();
     fs.rmSync(dir, { recursive: true, force: true });
