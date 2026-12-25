@@ -144,8 +144,8 @@ const COLORS: ThemeColors = {
 };
 
 const RADIUS = 'var(--prism-radius)';
-const RADIUS_MD = 'calc(var(--prism-radius) - 2px)';
-const RADIUS_SM = 'calc(var(--prism-radius) - 4px)';
+const RADIUS_MD = 'calc(var(--prism-radius) - 4px)';
+const RADIUS_SM = 'calc(var(--prism-radius) - 6px)';
 
 // Lucide icons, drawn inline so the tab makes no requests of its own.
 // PRISM_ICON matches icon.svg, which the host shows in the tab bar.
@@ -168,15 +168,15 @@ const LOGOS: Record<AgentId, string> = {
 // decelerating ease, three durations, transform and opacity only.
 const THEME_CSS = `
   .prism-root {
-    --prism-bg: hsl(var(--background, 60 14.3% 98.6%));
+    --prism-bg: hsl(var(--background, 48 33.3% 97.1%));
     --prism-surface: hsl(var(--card, 0 0% 100%));
-    --prism-sunken: hsl(var(--muted, 60 3.2% 93.9%));
-    --prism-border: hsl(var(--border, 60 1.7% 88.4%));
-    --prism-track: hsl(var(--muted-foreground, 50 2.9% 40.8%) / 0.2);
+    --prism-sunken: hsl(var(--muted, 36.9 39.4% 93.5%));
+    --prism-border: hsl(var(--border, 30 21.9% 87.5%));
+    --prism-track: hsl(var(--muted-foreground, 45 4% 38.8%) / 0.2);
     --prism-text: hsl(var(--foreground, 60 2.6% 7.6%));
-    --prism-muted: hsl(var(--muted-foreground, 50 2.9% 40.8%));
-    --prism-accent: hsl(var(--primary, 15.5 58.2% 43.1%));
-    --prism-dim: hsl(var(--primary, 15.5 58.2% 43.1%) / 0.08);
+    --prism-muted: hsl(var(--muted-foreground, 45 4% 38.8%));
+    --prism-accent: hsl(var(--primary, 15 58.5% 41.6%));
+    --prism-dim: hsl(var(--primary, 15 58.5% 41.6%) / 0.08);
     --prism-ring: hsl(var(--ring, 15.1 55.6% 52.4%));
     --prism-link: hsl(var(--link, 218.4 61.3% 43.5%));
     --prism-danger: hsl(var(--destructive, 4.1 59.1% 44.1%));
@@ -184,10 +184,10 @@ const THEME_CSS = `
     --prism-info: hsl(192 80% 29%);
     --prism-warning: hsl(36 90% 32%);
     --prism-caution: hsl(22 80% 38%);
-    --prism-input: hsl(var(--input, 60 1.5% 87.3%));
-    --prism-hover: hsl(var(--accent, 48 12.2% 92%));
+    --prism-input: hsl(var(--input, 33.3 20.9% 83.1%));
+    --prism-hover: hsl(var(--accent, 38.8 34.7% 90.4%));
     --prism-shadow: hsl(var(--shadow-color, 30 6% 15%) / 0.08);
-    --prism-radius: var(--radius, 0.625rem);
+    --prism-radius: var(--radius, 0.75rem);
     --prism-ease: var(--motion-ease, cubic-bezier(0.32, 0.72, 0, 1));
     --prism-fast: var(--motion-fast, 160ms);
     --prism-base: var(--motion-base, 240ms);
@@ -195,13 +195,13 @@ const THEME_CSS = `
     color-scheme: light;
   }
   .prism-root[data-theme="dark"] {
-    --prism-bg: hsl(var(--background, 0 0% 8.2%));
-    --prism-surface: hsl(var(--card, 60 1.6% 12.4%));
-    --prism-sunken: hsl(var(--muted, 0 0% 12.9%));
-    --prism-border: hsl(var(--border, 0 1.2% 15.9%));
-    --prism-track: hsl(var(--muted-foreground, 45 3.6% 56.1%) / 0.22);
-    --prism-text: hsl(var(--foreground, 45 11.8% 93.3%));
-    --prism-muted: hsl(var(--muted-foreground, 45 3.6% 56.1%));
+    --prism-bg: hsl(var(--background, 40 6.7% 8.8%));
+    --prism-surface: hsl(var(--card, 45 6.9% 11.4%));
+    --prism-sunken: hsl(var(--muted, 36 7.2% 13.5%));
+    --prism-border: hsl(var(--border, 34.3 7.9% 17.5%));
+    --prism-track: hsl(var(--muted-foreground, 42 5% 60.8%) / 0.22);
+    --prism-text: hsl(var(--foreground, 48 33.3% 97.1%));
+    --prism-muted: hsl(var(--muted-foreground, 42 5% 60.8%));
     --prism-accent: hsl(var(--primary, 15.2 64.9% 63.1%));
     --prism-dim: hsl(var(--primary, 15.2 64.9% 63.1%) / 0.12);
     --prism-ring: hsl(var(--ring, 15.2 64.9% 63.1%));
@@ -211,8 +211,8 @@ const THEME_CSS = `
     --prism-info: hsl(190 55% 60%);
     --prism-warning: hsl(40 75% 60%);
     --prism-caution: hsl(24 80% 66%);
-    --prism-input: hsl(var(--input, 30 1.9% 21.2%));
-    --prism-hover: hsl(var(--accent, 0 1.2% 16.7%));
+    --prism-input: hsl(var(--input, 33.3 8.4% 21%));
+    --prism-hover: hsl(var(--accent, 34.3 8.2% 16.7%));
     --prism-shadow: hsl(var(--shadow-color, 0 0% 0%) / 0.3);
     color-scheme: dark;
   }
@@ -302,7 +302,7 @@ const THEME_CSS = `
   .prism-proj-bar { width: 120px; flex-shrink: 0; display: flex; }
   .prism-issue { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; font-size: 12.5px; line-height: 1.5; }
   .prism-overall { display: flex; align-items: center; gap: 20px; }
-  .prism-overall-grade { font-family: ${SERIF}; font-size: 2.6rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1; min-width: 68px; text-align: center; }
+  .prism-overall-grade { font-family: ${SERIF}; font-size: 2.6rem; font-weight: 400; letter-spacing: -0.02em; line-height: 1; min-width: 68px; text-align: center; }
   .prism-note { margin: 4px 2px 0; font-size: 11.5px; line-height: 1.55; color: var(--prism-muted); }
   .prism-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 44px 16px; }
   .prism-empty-logo { width: 28px; height: 28px; color: var(--prism-text); }
